@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .sidebar-icon {
+            width: 24px;
+            height: 24px;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Leaflet dark mode tiles */
+        html.dark .leaflet-tile-pane {
+            -webkit-filter: invert(1) hue-rotate(180deg) brightness(95%) contrast(90%);
+            filter: invert(1) hue-rotate(180deg) brightness(95%) contrast(90%);
+        }
+    </style>
+     <script>
+        // Set theme on initial load
+        if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark')
+        } else {
+          document.documentElement.classList.remove('dark')
+        }
+    </script>
+</head>
+<body class="bg-gray-100 text-gray-800 dark:bg-[#161625] dark:text-gray-200 transition-colors duration-300">
+
+    <div class="flex min-h-screen">
+        <!-- Sidebar Navigation -->
+        <aside class="w-20 md:w-64 bg-white dark:bg-[#1E1E2D] p-4 md:p-6 flex flex-col items-center md:items-start transition-colors duration-300">
+            <h1 class="text-2xl font-bold mb-10 hidden md:block">WeatherApp</h1>
+            <nav class="flex flex-col space-y-6 w-full">
+                <a href="#" id="homeLink" class="flex items-center space-x-4 text-blue-600 dark:text-white bg-blue-500/20 p-2 rounded-lg">
+                    <svg class="sidebar-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                    <span class="hidden md:inline">Home</span>
+                </a>
+                <a href="#" id="mapLink" class="flex items-center space-x-4 hover:bg-gray-200 dark:hover:bg-white/10 p-2 rounded-lg transition-colors">
+                     <svg class="sidebar-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l5.447 2.724A1 1 0 0021 16.382V5.618a1 1 0 00-1.447-.894L15 7m-6 13V7m6 10V7"/></svg>
+                    <span class="hidden md:inline">Map</span>
+                </a>
+                <a href="#" id="blogsLink" class="flex items-center space-x-4 hover:bg-gray-200 dark:hover:bg-white/10 p-2 rounded-lg transition-colors">
+                    <svg class="sidebar-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    <span class="hidden md:inline">Blogs</span>
+                </a>
+                 <a href="#" id="photosLink" class="flex items-center space-x-4 hover:bg-gray-200 dark:hover:bg-white/10 p-2 rounded-lg transition-colors">
+                    <svg class="sidebar-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    <span class="hidden md:inline">Photos</span>
+                </a>
+            </nav>
+            <div id="themeToggle" class="mt-auto flex items-center space-x-4 hover:bg-gray-200 dark:hover:bg-white/10 p-2 rounded-lg transition-colors cursor-pointer">
+                <!-- Moon Icon -->
+                <svg id="moonIcon" class="sidebar-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+                <!-- Sun Icon -->
+                <svg id="sunIcon" class="sidebar-icon hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m8.66-15.66l-.707.707M5.05 18.95l-.707.707M21 12h-1M4 12H3m15.66 8.66l-.707-.707M6.05 5.05l-.707-.707"/></svg>
+                <span class="hidden md:inline">Theme</span>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main id="homePage" class="flex-1 p-4 md:p-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2">
+                <!-- Header -->
+                <header class="flex flex-col md:flex-row justify-between items-start md:items-center mb-8">
+                    <div>
+                        <h2 id="mainCityName" class="text-2xl font-bold">Delhi, IN</h2>
+                        <p id="currentDate" class="text-gray-500 dark:text-gray-400">Sunday, 28 September</p>
+                    </div>
+                    <div class="relative mt-4 md:mt-0 w-full md:w-64">
+                        <input type="text" id="cityInput" placeholder="Search here..." class="w-full bg-white dark:bg-[#1E1E2D] rounded-full px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors duration-300">
+                        <button id="searchBtn" class="absolute right-3 top-1/2 -translate-y-1/2">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Main Weather Display -->
+                <section class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-6 flex items-center justify-between mb-8 transition-colors duration-300">
+                    <div>
+                        <p id="mainWeatherDescription" class="text-lg">Partly Cloudy</p>
+                        <h1 id="mainTemperature" class="text-7xl font-bold">28°</h1>
+                    </div>
+                    <div id="mainWeatherIcon" class="w-32 h-32">
+                        <!-- Main weather icon injected here -->
+                    </div>
+                </section>
+                
+                <!-- Today's Highlights -->
+                <section>
+                    <h3 class="text-xl font-bold mb-4">Today's Highlights</h3>
+                    <div id="highlightsContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                       <!-- Highlight cards injected here -->
+                    </div>
+                </section>
+
+            </div>
+
+            <!-- Right Sidebar -->
+            <div class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-6 transition-colors duration-300">
+                <h3 class="text-xl font-bold mb-4">Other Cities</h3>
+                <div id="otherCitiesContainer" class="space-y-4">
+                    <!-- Other city cards injected here -->
+                </div>
+            </div>
+        </main>
+
+        <!-- Dynamic Pages -->
+        <div id="mapPage" class="flex-1 p-4 md:p-8 hidden flex flex-col">
+            <div class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-6 flex-1 flex flex-col transition-colors duration-300">
+                <h1 id="mapTitle" class="text-3xl font-bold mb-4">Weather Map</h1>
+                <p class="text-gray-500 dark:text-gray-400 mb-4">An interactive map showing the location of the selected city.</p>
+                <div id="weatherMap" class="w-full h-full rounded-2xl flex-1"></div>
+            </div>
+        </div>
+        <div id="blogsPage" class="flex-1 p-8 hidden">
+             <div class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-8 h-full overflow-y-auto transition-colors duration-300">
+                <h1 id="blogsTitle" class="text-3xl font-bold mb-4">Blogs</h1>
+                <div id="blogsContent" class="mt-4 text-gray-600 dark:text-gray-300 leading-relaxed space-y-4"></div>
+            </div>
+        </div>
+        <div id="photosPage" class="flex-1 p-8 hidden">
+             <div class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-8 h-full overflow-y-auto transition-colors duration-300">
+                <h1 id="photosTitle" class="text-3xl font-bold mb-4">Photos</h1>
+                <div id="photosContent" class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-4"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <script>
+        // DOM Elements
+        const cityInput = document.getElementById('cityInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const mainCityName = document.getElementById('mainCityName');
+        const currentDateEl = document.getElementById('currentDate');
+        const mainWeatherDescription = document.getElementById('mainWeatherDescription');
+        const mainTemperature = document.getElementById('mainTemperature');
+        const mainWeatherIcon = document.getElementById('mainWeatherIcon');
+        const highlightsContainer = document.getElementById('highlightsContainer');
+        const otherCitiesContainer = document.getElementById('otherCitiesContainer');
+
+        // Navigation Elements
+        const homeLink = document.getElementById('homeLink');
+        const mapLink = document.getElementById('mapLink');
+        const blogsLink = document.getElementById('blogsLink');
+        const photosLink = document.getElementById('photosLink');
+
+        const homePage = document.getElementById('homePage');
+        const mapPage = document.getElementById('mapPage');
+        const blogsPage = document.getElementById('blogsPage');
+        const photosPage = document.getElementById('photosPage');
+        
+        const mapTitle = document.getElementById('mapTitle');
+        const blogsTitle = document.getElementById('blogsTitle');
+        const blogsContent = document.getElementById('blogsContent');
+        const photosTitle = document.getElementById('photosTitle');
+        const photosContent = document.getElementById('photosContent');
+
+        const navLinks = [homeLink, mapLink, blogsLink, photosLink];
+        const pages = [homePage, mapPage, blogsPage, photosPage];
+
+        // Theme Elements
+        const themeToggle = document.getElementById('themeToggle');
+        const moonIcon = document.getElementById('moonIcon');
+        const sunIcon = document.getElementById('sunIcon');
+
+        // MOCK DATA
+        const MOCK_WEATHER_DATA = {
+            "delhi": { city: "Delhi", country: "IN", temp: 32, description: "Hazy Sunshine", humidity: 40, wind: 7, feels_like: 34, uv: 8, rain: 10, pressure: 1012, wind_direction: 270, visibility: 5, sunrise: "05:58 AM", sunset: "07:15 PM", lat: 28.6139, lon: 77.2090 },
+            "mumbai": { city: "Mumbai", country: "IN", temp: 29, description: "Chance of Rain", humidity: 85, wind: 15, feels_like: 31, uv: 5, rain: 75, pressure: 1010, wind_direction: 230, visibility: 8, sunrise: "06:20 AM", sunset: "07:10 PM", lat: 19.0760, lon: 72.8777 },
+            "bengaluru": { city: "Bengaluru", country: "IN", temp: 25, description: "Pleasant", humidity: 75, wind: 12, feels_like: 26, uv: 6, rain: 40, pressure: 1015, wind_direction: 180, visibility: 10, sunrise: "06:10 AM", sunset: "06:55 PM", lat: 12.9716, lon: 77.5946 },
+            "kolkata": { city: "Kolkata", country: "IN", temp: 31, description: "Humid", humidity: 88, wind: 9, feels_like: 33, uv: 7, rain: 60, pressure: 1009, wind_direction: 160, visibility: 6, sunrise: "05:30 AM", sunset: "06:45 PM", lat: 22.5726, lon: 88.3639 },
+            "chennai": { city: "Chennai", country: "IN", temp: 33, description: "Sunny", humidity: 70, wind: 14, feels_like: 35, uv: 9, rain: 20, pressure: 1011, wind_direction: 120, visibility: 9, sunrise: "06:05 AM", sunset: "06:50 PM", lat: 13.0827, lon: 80.2707 },
+            "hyderabad": { city: "Hyderabad", country: "IN", temp: 28, description: "Partly Cloudy", humidity: 65, wind: 11, feels_like: 29, uv: 8, rain: 30, pressure: 1014, wind_direction: 250, visibility: 10, sunrise: "06:15 AM", sunset: "07:00 PM", lat: 17.3850, lon: 78.4867 },
+            "pune": { city: "Pune", country: "IN", temp: 26, description: "Cloudy", humidity: 80, wind: 13, feels_like: 27, uv: 5, rain: 55, pressure: 1013, wind_direction: 210, visibility: 8, sunrise: "06:25 AM", sunset: "07:10 PM", lat: 18.5204, lon: 73.8567 },
+            "ahmedabad": { city: "Ahmedabad", country: "IN", temp: 35, description: "Very Hot", humidity: 30, wind: 10, feels_like: 37, uv: 10, rain: 5, pressure: 1010, wind_direction: 280, visibility: 10, sunrise: "06:10 AM", sunset: "07:20 PM", lat: 23.0225, lon: 72.5714 },
+            "jaipur": { city: "Jaipur", country: "IN", temp: 34, description: "Clear Sky", humidity: 25, wind: 8, feels_like: 35, uv: 9, rain: 1, pressure: 1012, wind_direction: 300, visibility: 10, sunrise: "06:00 AM", sunset: "07:10 PM", lat: 26.9124, lon: 75.7873 },
+            "london": { city: "London", country: "GB", temp: 15, description: "Cloudy", humidity: 72, wind: 10, feels_like: 14, uv: 2, rain: 60, pressure: 1005, wind_direction: 90, visibility: 7, sunrise: "06:05 AM", sunset: "08:30 PM", lat: 51.5072, lon: -0.1276 },
+            "new york": { city: "New York", country: "US", temp: 22, description: "Sunny", humidity: 55, wind: 5, feels_like: 23, uv: 9, rain: 5, pressure: 1020, wind_direction: 310, visibility: 10, sunrise: "05:45 AM", sunset: "08:00 PM", lat: 40.7128, lon: -74.0060 },
+            "tokyo": { city: "Tokyo", country: "JP", temp: 28, description: "Clear Sky", humidity: 65, wind: 8, feels_like: 30, uv: 7, rain: 20, pressure: 1008, wind_direction: 150, visibility: 10, sunrise: "04:50 AM", sunset: "06:40 PM", lat: 35.6762, lon: 139.6503 },
+        };
+        
+        // Map variables
+        let map;
+        let currentCityMarker;
+        let currentWeatherData;
+
+        // --- Gemini API Integration ---
+        const API_KEY = "AIzaSyCHRm206ZfGcK2GxTkZRbi4WdBJcIJXJUc";
+        
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent`;
+        
+        async function callGeminiAPI(prompt, schema = null) {
+            const fullApiUrl = `${API_URL}?key=${API_KEY}`;
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+            };
+
+            if (schema) {
+                payload.generationConfig = {
+                    responseMimeType: "application/json",
+                    responseSchema: schema
+                };
+                // Do NOT include the tools property when a schema is present
+            } else {
+                 payload.tools = [{ "google_search": {} }];
+            }
+
+            try {
+                const response = await fetch(fullApiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) {
+                    const errorBody = await response.text();
+                    console.error("API Error Body:", errorBody);
+                    throw new Error(`API call failed with status: ${response.status}`);
+                }
+                const result = await response.json();
+                const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                try {
+                    return JSON.parse(text);
+                } catch (e) {
+                    console.error("Failed to parse JSON response:", text);
+                    return null;
+                }
+            } catch (error) {
+                console.error("Gemini API call error:", error);
+                return null;
+            }
+        }
+        
+        function showLoader(element) {
+            element.innerHTML = '<div class="w-full flex justify-center items-center h-full"><div class="loader"></div></div>';
+        }
+
+        async function updateBlogContent(city) {
+            blogsTitle.textContent = `Blogs about ${city}`;
+            if (!API_KEY) {
+                blogsContent.innerHTML = '<div class="text-center p-4"><p class="text-yellow-400">Please add a valid Gemini API key in the script to fetch live blog data.</p><p class="text-xs text-gray-400 mt-2">This feature is disabled because the API key is missing.</p></div>';
+                return;
+            }
+            showLoader(blogsContent);
+            
+            const prompt = `Find 3 recent blog posts about weather, travel, or news in ${city}.`;
+            const schema = {
+                type: "ARRAY",
+                items: {
+                    type: "OBJECT",
+                    properties: {
+                        "title": { "type": "STRING" },
+                        "summary": { "type": "STRING" },
+                        "url": { "type": "STRING" }
+                    },
+                    required: ["title", "summary", "url"]
+                }
+            };
+            
+            const blogPosts = await callGeminiAPI(prompt, schema);
+            
+            if (blogPosts && blogPosts.length > 0) {
+                blogsContent.innerHTML = blogPosts.map(post => `
+                    <div class="bg-gray-100 dark:bg-[#161625] p-4 rounded-2xl hover:bg-gray-200 dark:hover:bg-gray-700/50 transition-colors duration-300">
+                        <h3 class="font-bold text-lg text-blue-500 dark:text-blue-300">${post.title}</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">${post.summary}</p>
+                        <a href="${post.url}" target="_blank" class="text-blue-600 dark:text-blue-400 hover:underline text-xs mt-2 inline-block">Read More →</a>
+                    </div>
+                `).join('');
+            } else {
+                blogsContent.innerHTML = `<p>Could not find any recent blog posts for ${city}.</p>`;
+            }
+        }
+
+        async function updatePhotoContent(city, description) {
+            photosTitle.textContent = `Photos of ${city}`;
+            if (!API_KEY) {
+                photosContent.innerHTML = '<div class="text-center p-4 col-span-full"><p class="text-yellow-400">Please add a valid Gemini API key in the script to fetch live photos.</p><p class="text-xs text-gray-400 mt-2">This feature is disabled because the API key is missing.</p></div>';
+                return;
+            }
+            showLoader(photosContent);
+            
+            const prompt = `Find direct image URLs for 6 high-quality, royalty-free photos of ${city} from reliable stock photo websites like Unsplash, Pexels, or Pixabay. The photos should match this description: '${description}'. The URLs must end in .jpg, .jpeg, or .png.`;
+            const schema = {
+                type: "OBJECT",
+                properties: { "image_urls": { type: "ARRAY", items: { type: "STRING" } } },
+                required: ["image_urls"]
+            };
+
+            const photoData = await callGeminiAPI(prompt, schema);
+            
+            if (photoData && photoData.image_urls && photoData.image_urls.length > 0) {
+                photosContent.innerHTML = photoData.image_urls.map(url => `
+                    <div class="aspect-square bg-gray-200 dark:bg-gray-700 rounded-lg overflow-hidden transition-colors duration-300">
+                         <img src="${url}" alt="Photo of ${city}" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.innerHTML = '<div class=\\'w-full h-full flex items-center justify-center text-xs text-gray-400\\'>Image failed to load</div>'">
+                    </div>
+                `).join('');
+            } else {
+                 photosContent.innerHTML = `<div class="col-span-full text-center"><p>Could not find any photos for ${city} with the description "${description}".</p></div>`;
+            }
+        }
+
+        // --- UI & Data Functions ---
+
+        function getWeatherIcon(description, size = 'large') {
+            const desc = description.toLowerCase();
+            const dimensions = size === 'large' ? 'w-32 h-32' : 'w-16 h-16';
+            if (desc.includes('rain')) {
+                return `<svg class="${dimensions}" viewBox="0 0 512 512"><path fill="#a5b4fc" d="M416 256c0-88.36-71.64-160-160-160s-160 71.64-160 160c0 44.18 17.91 84.18 46.91 113.1C111.4 391.5 80 432.1 80 480h352c0-47.9-31.4-88.5-62.9-110.9C398.1 340.2 416 300.2 416 256z"/><path fill="#6366f1" d="M224 416c-17.67 0-32 14.33-32 32s14.33 32 32 32s32-14.33 32-32s-14.33-32-32-32zm64 0c-17.67 0-32 14.33-32 32s14.33 32 32 32s32-14.33 32-32s-14.33-32-32-32zm64 0c-17.67 0-32 14.33-32 32s14.33 32 32 32s32-14.33 32-32s-14.33-32-32-32z"/></svg>`;
+            }
+            if (desc.includes('cloud') || desc.includes('hazy')) {
+                return `<svg class="${dimensions}" viewBox="0 0 512 512"><path fill="#d1d5db" d="M416 256c0-88.36-71.64-160-160-160S96 167.64 96 256c0 44.18 17.91 84.18 46.91 113.1C111.4 391.5 80 432.1 80 480h352c0-47.9-31.4-88.5-62.9-110.9C398.1 340.2 416 300.2 416 256z"/></svg>`;
+            }
+             return `<svg class="${dimensions}" viewBox="0 0 512 512"><circle cx="256" cy="256" r="112" fill="#facc15"/><path fill="#fde047" d="M256 64V0l48 32zm0 384v64l-48-32zM448 256h64l-32-48zm-384 0H0l32 48zM393.1 118.9l45.3-45.3l-22.6-39.2zM73.6 438.4l-45.3 45.3l22.6 39.2zM118.9 118.9L73.6 73.6l39.2-22.6zM438.4 438.4l-45.3-45.3l-39.2 22.6z"/></svg>`;
+        }
+
+        function generateHighlightCard(title, value, unit, icon) {
+            return `
+                <div class="bg-white dark:bg-[#1E1E2D] rounded-3xl p-4 flex flex-col items-center justify-center text-center transition-colors duration-300">
+                    <p class="text-gray-500 dark:text-gray-400 text-sm">${title}</p>
+                    <div class="my-2">${icon}</div>
+                    <p class="text-xl font-semibold">${value} <span class="text-base font-normal">${unit}</span></p>
+                </div>`;
+        }
+        
+        function updateUI(data) {
+            mainCityName.textContent = `${data.city}, ${data.country}`;
+            currentDateEl.textContent = new Date().toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            mainWeatherDescription.textContent = data.description;
+            mainTemperature.textContent = `${Math.round(data.temp)}°`;
+            mainWeatherIcon.innerHTML = getWeatherIcon(data.description, 'large');
+            
+            highlightsContainer.innerHTML = '';
+            highlightsContainer.innerHTML += generateHighlightCard('Feels Like', Math.round(data.feels_like), '°', `<svg class="w-8 h-8 text-yellow-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.636-6.364l.707.707M12 21v-1m-6.364-1.636l.707-.707"/></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Humidity', data.humidity, '%', `<svg class="w-8 h-8 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V6a5 5 0 0110 0v10a5 5 0 11-10 0z"/></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Wind Speed', data.wind, 'km/h', `<svg class="w-8 h-8 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Rain Chance', data.rain, '%', `<svg class="w-8 h-8 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('UV Index', data.uv, '', `<svg class="w-8 h-8 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m6.364 1.636l-.707.707M21 12h-1m-1 6.364l-.707-.707M12 21v-1m-6.364-1.636l.707-.707M3 12H2m1.636-6.364l.707.707"/></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Pressure', data.pressure, 'hPa', `<svg class="w-8 h-8 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-3.314 0-6 2.686-6 6s2.686 6 6 6 6-2.686 6-6-2.686-6-6-6zm0 0V4m0 16v-4m8-8l-2.828 2.828M6.828 17.172 4 20m13.172-13.172L20 4M4 4l2.828 2.828"></path></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Wind Dir.', data.wind_direction, '°', `<svg class="w-8 h-8 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Visibility', data.visibility, 'km', `<svg class="w-8 h-8 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Sunrise', data.sunrise, '', `<svg class="w-8 h-8 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 16V8m-4 4h8"></path><path d="M3 18h18"></path></svg>`);
+            highlightsContainer.innerHTML += generateHighlightCard('Sunset', data.sunset, '', `<svg class="w-8 h-8 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 16v-8m-4 4h8"></path><path d="M3 18h18M12 14l4 4m-8-4l-4 4"></path></svg>`);
+            
+            mapTitle.textContent = `Weather Map of ${data.city}`;
+            updateBlogContent(data.city);
+            updatePhotoContent(data.city, data.description);
+
+            if (data.lat && data.lon) {
+                if (map) {
+                    if (currentCityMarker) map.removeLayer(currentCityMarker);
+                    currentCityMarker = L.marker([data.lat, data.lon]).addTo(map).bindPopup(`<b>${data.city}</b>`).openPopup();
+                    map.setView([data.lat, data.lon], 10);
+                }
+            }
+        }
+
+        function populateOtherCities() {
+            otherCitiesContainer.innerHTML = '';
+            for (const key in MOCK_WEATHER_DATA) {
+                const cityData = MOCK_WEATHER_DATA[key];
+                const cityCard = `
+                    <div class="flex items-center justify-between bg-gray-100 dark:bg-[#161625] p-3 rounded-2xl cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700/50 transition-colors duration-300" onclick="fetchWeatherData('${cityData.city}')">
+                        <div>
+                            <p class="font-semibold">${cityData.city}</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">${cityData.description}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                           <p class="text-xl font-bold">${Math.round(cityData.temp)}°</p>
+                           <div class="w-12 h-12">${getWeatherIcon(cityData.description, 'small')}</div>
+                        </div>
+                    </div>`;
+                otherCitiesContainer.innerHTML += cityCard;
+            }
+        }
+        
+        async function getCoordinatesForCity(city) {
+            if (!API_KEY) return null;
+            
+            const prompt = `Find the latitude and longitude for the city: ${city}.`;
+            const schema = {
+                type: "OBJECT",
+                properties: {
+                    "lat": { "type": "NUMBER" },
+                    "lon": { "type": "NUMBER" }
+                },
+                required: ["lat", "lon"]
+            };
+
+            const coords = await callGeminiAPI(prompt, schema);
+            return coords;
+        }
+
+        function generateRandomWeatherData(city, lat = null, lon = null) {
+            const descriptions = ["Sunny", "Partly Cloudy", "Hazy Sunshine", "Chance of Rain", "Clear Sky", "Pleasant"];
+            const temp = Math.floor(Math.random() * 18) + 20;
+            return {
+                city: city.charAt(0).toUpperCase() + city.slice(1),
+                country: "IN",
+                temp: temp,
+                description: descriptions[Math.floor(Math.random() * descriptions.length)],
+                humidity: Math.floor(Math.random() * 50) + 40,
+                wind: Math.floor(Math.random() * 20) + 5,
+                feels_like: temp + (Math.random() > 0.5 ? 2 : -1),
+                uv: Math.floor(Math.random() * 8) + 1,
+                rain: Math.floor(Math.random() * 100),
+                pressure: Math.floor(Math.random() * 20) + 1000,
+                wind_direction: Math.floor(Math.random() * 360),
+                visibility: Math.floor(Math.random() * 10) + 1,
+                sunrise: "06:00 AM",
+                sunset: "07:00 PM",
+                lat: lat !== null ? lat : (Math.random() * (28.7 - 8.4) + 8.4).toFixed(4),
+                lon: lon !== null ? lon : (Math.random() * (97.4 - 68.7) + 68.7).toFixed(4)
+            };
+        }
+
+        async function fetchWeatherData(city) {
+            const cityKey = city.toLowerCase();
+            let data = MOCK_WEATHER_DATA[cityKey];
+            
+            if (!data) {
+                const coords = await getCoordinatesForCity(city);
+                if (coords && coords.lat && coords.lon) {
+                    data = generateRandomWeatherData(city, coords.lat, coords.lon);
+                } else {
+                    console.error(`Could not fetch coordinates for ${city}. Using random location.`);
+                    data = generateRandomWeatherData(city); 
+                }
+            }
+            currentWeatherData = data;
+            updateUI(data);
+        }
+        
+        function initMap() {
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 0);
+                return;
+            }
+
+            const initialLat = currentWeatherData ? currentWeatherData.lat : 20.5937;
+            const initialLon = currentWeatherData ? currentWeatherData.lon : 78.9629;
+            const initialZoom = currentWeatherData ? 10 : 5;
+
+            map = L.map('weatherMap').setView([initialLat, initialLon], initialZoom);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+
+            if (currentWeatherData) {
+                 if (currentCityMarker) map.removeLayer(currentCityMarker);
+                 currentCityMarker = L.marker([currentWeatherData.lat, currentWeatherData.lon]).addTo(map).bindPopup(`<b>${currentWeatherData.city}</b>`).openPopup();
+            }
+        }
+
+        // --- Event Listeners & Init ---
+
+        async function handleSearch() {
+             if (cityInput.value) await fetchWeatherData(cityInput.value);
+        }
+
+        searchBtn.addEventListener('click', handleSearch);
+        cityInput.addEventListener('keyup', (e) => {
+            if (e.key === 'Enter') handleSearch();
+        });
+
+        function handleNavClick(e, pageToShow, linkToActivate) {
+            e.preventDefault();
+            pages.forEach(page => page.classList.add('hidden'));
+            pageToShow.classList.remove('hidden');
+
+            navLinks.forEach(link => {
+                link.classList.remove('text-blue-600', 'dark:text-white', 'bg-blue-500/20');
+            });
+            linkToActivate.classList.add('text-blue-600', 'dark:text-white', 'bg-blue-500/20');
+            
+            if (pageToShow === mapPage) {
+                initMap();
+            }
+        }
+
+        homeLink.addEventListener('click', (e) => handleNavClick(e, homePage, homeLink));
+        mapLink.addEventListener('click', (e) => handleNavClick(e, mapPage, mapLink));
+        blogsLink.addEventListener('click', (e) => handleNavClick(e, blogsPage, blogsLink));
+        photosLink.addEventListener('click', (e) => handleNavClick(e, photosPage, photosLink));
+
+        // --- Theme Toggle Logic ---
+        function updateThemeIcons() {
+            const isDarkMode = document.documentElement.classList.contains('dark');
+            if (isDarkMode) {
+                moonIcon.classList.add('hidden');
+                sunIcon.classList.remove('hidden');
+            } else {
+                moonIcon.classList.remove('hidden');
+                sunIcon.classList.add('hidden');
+            }
+        }
+
+        themeToggle.addEventListener('click', () => {
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+            updateThemeIcons();
+        });
+
+        window.addEventListener('load', () => {
+            fetchWeatherData('Delhi');
+            populateOtherCities();
+            updateThemeIcons(); // Set correct icon on load
+        });
+    </script>
+
+</body>
+</html>
+
